@@ -26,6 +26,7 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
 #c .v{font-size:19px;font-weight:700;letter-spacing:.5px;word-break:break-all;display:flex;flex-direction:column}
 #c .v small{font-size:12px;font-weight:600;color:var(--mute);letter-spacing:0}
 #c button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:var(--navy);color:#fff;font:inherit;font-weight:700;white-space:nowrap;flex:none}
+#ver{position:fixed;left:16px;top:calc(40px + env(safe-area-inset-top));font-size:10px;color:#fff;opacity:.75;text-shadow:0 1px 2px #000;pointer-events:none}
 #n{margin-top:6px;font-size:12px;color:var(--mute);text-align:center}
 @media (prefers-color-scheme:dark){:root{--card:#111827;--ink:#E5E7EB}#m{color:#D1D5DB}#m.w{color:#FBBF24}#c .r{border-color:#374151}}
 </style>
@@ -34,7 +35,7 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
 <video id="v" playsinline muted autoplay></video>
 <div id="g"></div>
 <div id="top"><b id="t"></b><button id="x" type="button" aria-label="Close">&times;</button></div>
-<div id="aim"></div>
+<div id="aim"></div><div id="ver"></div>
 <button id="lt" type="button"></button>
 <div id="zm"><span>1x</span><input id="zr" type="range" min="1" max="4" step="0.1" value="1" aria-label="Zoom"><b id="zv">1.0x</b></div>
 <div id="fc"></div>
@@ -44,7 +45,8 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
 <script>
 (function () {
   'use strict';
-  var D = document, W = window;
+  var D = document, W = window, VER = 'v1130c', GSVER = VER;  try { D.getElementById('ver').textContent = VER; } catch (e) {}
+  try { fetch('ver.txt?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (x) { x = String(x || '').replace(/\s+/g, ''); if (/^v[0-9a-z]{3,12}$/.test(x) && x !== VER && String(location.search).indexOf('v=' + x) < 0) location.replace(location.pathname + '?v=' + x + location.hash); }).catch(function () {}); } catch (e) {}
   var H = {}; try { H = JSON.parse(decodeURIComponent(escape(atob(String(location.hash || '').slice(1).replace(/-/g, '+').replace(/_/g, '/'))))) || {}; } catch (e) { H = {}; }
   var OK_ORIGIN = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
   var ORIGIN = OK_ORIGIN.test(String(H.o || '')) ? String(H.o) : '';
@@ -166,11 +168,22 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
     return L;
   }
   rulesSet(H.r && typeof H.r === 'object' ? H.r : {});
-  var stream = null, timer = 0, done = false, worker = null, wp = null, last = '', same = 0, tries = 0, VOTES = {}, SHMAX = 0, NFR = 0, ROI = null;  function grabSc(v, cr, sc) { var sw = v.videoWidth, sh = v.videoHeight, x = Math.max(0, Math.round(sw * cr[0])), y = Math.max(0, Math.round(sh * cr[1])), w = Math.min(sw - x, Math.round(sw * cr[2])), h = Math.min(sh - y, Math.round(sh * cr[3])), c = D.createElement('canvas'); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc)); var g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(v, x, y, w, h, 0, 0, c.width, c.height); return c; }
-  function roiOf(r, cr, cw, ch, L) {    if (!L.length) return null; var v0 = L[0].v, best = null;
-    (((r && r.data) || {}).blocks || []).forEach(function (b) { (b.paragraphs || []).forEach(function (pg) { (pg.lines || []).forEach(function (l) { if (best || !l || !l.bbox) return; var f = findSn({ codes: [], text: 'SN ' + String(l.text || '') }, null); if (f.some(function (x) { return x.v === v0; })) best = l.bbox; }); }); });
-    if (!best) return null; var lh = Math.max(4, best.y1 - best.y0), y0 = Math.max(0, best.y0 - lh * 0.9), y1 = Math.min(ch, best.y1 + lh * 0.9);
-    return { cr: [cr[0], cr[1] + cr[3] * y0 / ch, cr[2], cr[3] * (y1 - y0) / ch], lh: cr[3] * lh / ch, n: 0 };
+  var stream = null, timer = 0, done = false, worker = null, wp = null, tries = 0, SHM = {}, NFR = 0, ROI = null, FR = 0, NOC = 0, SKIP = 0, CAND = {}, NREAD = 0, T1 = 0, SHOWN = ''; W.__log = [];  function grabSc(v, cr, sc) { var sw = v.videoWidth, sh = v.videoHeight, x = Math.max(0, Math.round(sw * cr[0])), y = Math.max(0, Math.round(sh * cr[1])), w = Math.min(sw - x, Math.round(sw * cr[2])), h = Math.min(sh - y, Math.round(sh * cr[3])), c = D.createElement('canvas'); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc)); var g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(v, x, y, w, h, 0, 0, c.width, c.height); return c; }
+  function clean(x) { return String(x || '').toUpperCase().replace(/[$§]/g, 'S').replace(/[^A-Z0-9]/g, ''); }
+  function lineOf(r, X) {    var best = null;
+    (((r && r.data) || {}).blocks || []).forEach(function (b) { (b.paragraphs || []).forEach(function (pg) { (pg.lines || []).forEach(function (l) { if (best || !l || !l.bbox) return; var f = findSn({ codes: [], text: 'SN ' + String(l.text || '') }, null); if (!f.some(function (x) { return x.v === X.v; })) return;
+      var wb = null, tk = String(X.tk || X.v); (l.words || []).forEach(function (w) { var c = clean(w.text); if (!w.bbox || c.length < 3 || (tk.indexOf(c) < 0 && c.indexOf(X.v) < 0)) return; wb = wb ? { x0: Math.min(wb.x0, w.bbox.x0), y0: Math.min(wb.y0, w.bbox.y0), x1: Math.max(wb.x1, w.bbox.x1), y1: Math.max(wb.y1, w.bbox.y1) } : { x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 }; });
+      best = { b: wb || l.bbox, cf: +l.confidence || 0 }; }); }); });
+    return best;
+  }
+  function mkRoi(b, cr, cw, ch) {    var lh = Math.max(4, b.y1 - b.y0), x0 = Math.max(0, b.x0 - lh * 3), x1 = Math.min(cw, b.x1 + lh * 3), y0 = Math.max(0, b.y0 - lh), y1 = Math.min(ch, b.y1 + lh);
+    return { cr: [cr[0] + cr[2] * x0 / cw, cr[1] + cr[3] * y0 / ch, cr[2] * (x1 - x0) / cw, cr[3] * (y1 - y0) / ch], lh: cr[3] * lh / ch, n: 0 };
+  }
+  function usm(c, r, a) {    var g = c.getContext('2d', { willReadFrequently: true }), w = c.width, h = c.height, im = g.getImageData(0, 0, w, h), d = im.data, n = w * h, s = new Float32Array(n), t = new Float32Array(n), x, y, i, o, acc, k = 2 * r + 1, q;
+    for (i = 0; i < n; i++) s[i] = d[i * 4];
+    for (y = 0; y < h; y++) { o = y * w; acc = 0; for (x = -r; x <= r; x++) acc += s[o + (x < 0 ? 0 : x >= w ? w - 1 : x)]; t[o] = acc / k; for (x = 1; x < w; x++) { acc += s[o + (x + r >= w ? w - 1 : x + r)] - s[o + (x - r - 1 < 0 ? 0 : x - r - 1)]; t[o + x] = acc / k; } }
+    for (x = 0; x < w; x++) { acc = 0; for (y = -r; y <= r; y++) acc += t[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + x]; q = s[x] + a * (s[x] - acc / k); d[x * 4] = d[x * 4 + 1] = d[x * 4 + 2] = q < 0 ? 0 : q > 255 ? 255 : q; for (y = 1; y < h; y++) { acc += t[(y + r >= h ? h - 1 : y + r) * w + x] - t[(y - r - 1 < 0 ? 0 : y - r - 1) * w + x]; i = y * w + x; q = s[i] + a * (s[i] - acc / k); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = q < 0 ? 0 : q > 255 ? 255 : q; } }
+    g.putImageData(im, 0, 0);
   }
   function stop() { clearTimeout(timer); timer = 0; if (stream) { try { stream.getTracks().forEach(function (k) { k.stop(); }); } catch (e) {} stream = null; } try { $('v').srcObject = null; } catch (e) {} }
   function closeMe() { done = true; stop(); try { W.close(); } catch (e) {} }
@@ -182,22 +195,23 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
   $('v').addEventListener('click', function (e) { focusAt(e.clientX, e.clientY); });
   $('g').style.pointerEvents = 'none';
   D.addEventListener('visibilitychange', function () { if (D.hidden) { stop(); } else if (!done && !stream) start(); });
+  function warm(w) {    try { var c = D.createElement('canvas'); c.width = 260; c.height = 48; var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 260, 48); g.fillStyle = '#000'; g.font = 'bold 26px sans-serif'; g.fillText('SN AB0123456789', 8, 34);
+      return w.recognize(c, {}, { text: true, blocks: false, hocr: false, tsv: false }).then(function () { c.width = 1; return w; }, function () { return w; }); } catch (e) { return Promise.resolve(w); }
+  }
   function ocr() {
     if (worker) return Promise.resolve(worker); if (wp) return wp;
     wp = Tesseract.createWorker('eng', 1, { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int' })
-      .then(function (w) { return w.setParameters({ tessedit_pageseg_mode: '6', tessedit_do_invert: '0' }).then(function () { worker = w; return w; }); });
+      .then(function (w) { return w.setParameters({ tessedit_pageseg_mode: '6', tessedit_do_invert: '0' }).then(function () { return warm(w); }).then(function (w) { worker = w; W.__tw = Math.round(performance.now()); return w; }); });
     wp.catch(function () { wp = null; }); return wp;
   }
   var BD = null; try { if (typeof W.BarcodeDetector === 'function') BD = new W.BarcodeDetector(); } catch (e) { BD = null; }
   var ZX = W.ZXingWASM || null; try { if (ZX && ZX.setZXingModuleOverrides) ZX.setZXingModuleOverrides({ locateFile: function (pth, pre) { return /\.wasm$/.test(pth) ? 'https://cdn.jsdelivr.net/npm/zxing-wasm@1.3.4/dist/reader/' + pth : pre + pth; } }); } catch (e) {}
-  function zxRead(c) {    if (!ZX || !ZX.readBarcodesFromImageData) return Promise.resolve([]);
-    try { var id = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return ZX.readBarcodesFromImageData(id, { tryHarder: true, maxNumberOfSymbols: 4, formats: ['DataMatrix', 'QRCode', 'Code128', 'Code39', 'EAN-13', 'ITF', 'PDF417', 'Aztec'] }).then(function (L) { return (L || []).filter(function (x) { return x && x.isValid !== false && x.text; }).map(function (x) { return String(x.text); }); }).then(function (L) { W.__zx = (W.__zx || 0) + L.length; if (L.length) W.__zxText = L.join(' | '); return L; }, function () { return []; }); } catch (e) { return Promise.resolve([]); }
+  function zxRead(c, only2d) {    if (!ZX || !ZX.readBarcodesFromImageData) return Promise.resolve([]);
+    try { var id = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return ZX.readBarcodesFromImageData(id, { tryHarder: true, maxNumberOfSymbols: 4, formats: only2d ? ['DataMatrix', 'QRCode'] : ['DataMatrix', 'QRCode', 'Code128', 'Code39', 'EAN-13', 'ITF', 'PDF417', 'Aztec'] }).then(function (L) { return (L || []).filter(function (x) { return x && x.isValid !== false && x.text; }).map(function (x) { return String(x.text); }); }).then(function (L) { W.__zx = (W.__zx || 0) + L.length; if (L.length) W.__zxText = L.join(' | '); return L; }, function () { return []; }); } catch (e) { return Promise.resolve([]); }
   }
-  var READS = [];  function charVote(x0) {
-    READS.push(x0); if (READS.length > 10) READS.shift();
-    var G = READS.filter(function (r) { return r.v.length === x0.v.length && r.k === x0.k; }); if (G.length < 3) return null;
-    var out = '', ok = true; for (var i = 0; i < x0.v.length; i++) { var cnt = {}, best = '', bn = 0; G.forEach(function (r) { var ch = r.v[i]; cnt[ch] = (cnt[ch] || 0) + 1; if (cnt[ch] > bn) { bn = cnt[ch]; best = ch; } }); if (bn / G.length < 0.6) ok = false; out += best; }
-    if (!ok) return null; var L = findSn({ codes: [], text: 'SN ' + out }, null); return L.length && L[0].v === out ? L : null;
+  function ham(a, b) { if (a.length !== b.length) return 9; var n = 0; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; }
+  function ovl6(a, b) { for (var i = 0; i + 6 <= a.length; i++) if (b.indexOf(a.slice(i, i + 6)) >= 0) return true; return false; }
+  function rival(v) {    var m = 0; Object.keys(CAND).forEach(function (u) { if (u === v) return; var o = CAND[u]; if (NREAD - o.at > 12) return; if (u.length === v.length ? ham(u, v) <= 3 : ovl6(u, v)) m = Math.max(m, o.rs || 0); }); return m;
   }
   function grab(v, crop, maxW) { var sw = v.videoWidth, sh = v.videoHeight, x = 0, y = 0, w = sw, h = sh; if (crop) { x = Math.round(sw * crop[0]); y = Math.round(sh * crop[1]); w = Math.round(sw * crop[2]); h = Math.round(sh * crop[3]); } var sc = Math.min(2.5, Math.max(1, 900 / w), (maxW || 1600) / w), c = D.createElement('canvas'); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc)); var g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v, x, y, w, h, 0, 0, c.width, c.height); return c; }
   var ZOOM = { z: 1, hw: false, min: 1, max: 4, track: null };  function setZoom(z) {
@@ -212,12 +226,17 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
     var fm = cap.focusMode || []; if (fm.indexOf('single-shot') >= 0) a.focusMode = 'single-shot'; else if (fm.indexOf('continuous') >= 0) a.focusMode = 'continuous';
     if (Object.keys(a).length) { try { tr.applyConstraints({ advanced: [a] }).then(function () { if (a.focusMode === 'single-shot' && fm.indexOf('continuous') >= 0) setTimeout(function () { try { tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {} }, 1500); }, function () {}); } catch (e) {} }
   }
-  function guideCrop(v) {    var vr = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, W0 = vr.width, H0 = vr.height, s = Math.max(W0 / vw, H0 / vh), ox = vr.left + (W0 - vw * s) / 2, oy = vr.top + (H0 - vh * s) / 2, r = $('g').getBoundingClientRect();    var x = (r.left - ox) / s, y = (r.top - oy) / s, w = r.width / s, h = r.height / s, padY = h * 0.6;
-    y -= padY; h += padY * 2; x = Math.max(0, x); y = Math.max(0, y); w = Math.min(vw - x, w); h = Math.min(vh - y, h);
+  function rectCrop(v, r, pad) {    var vr = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, W0 = vr.width, H0 = vr.height, s = Math.max(W0 / vw, H0 / vh), ox = vr.left + (W0 - vw * s) / 2, oy = vr.top + (H0 - vh * s) / 2;
+    var x = (r.left - ox) / s, y = (r.top - oy) / s, w = r.width / s, h = r.height / s, padY = h * pad;
+    y -= padY; h += padY * 2; if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; } w = Math.max(8, Math.min(vw - x, w)); h = Math.max(8, Math.min(vh - y, h));
     return [x / vw, y / vh, w / vw, h / vh];
   }
-  function sharp(c) {
-    var w = 160, h = Math.max(8, Math.round(c.height * w / c.width)), t = D.createElement('canvas'); t.width = w; t.height = h; var g = t.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, w, h);
+  function guideCrop(v, pad) { return rectCrop(v, $('g').getBoundingClientRect(), pad == null ? 0.6 : pad); }
+  function stripCrop(v, at) { var r = $('g').getBoundingClientRect(), h = r.height * 0.42; return rectCrop(v, { left: r.left, top: r.top + r.height * (0.5 + at) - h / 2, width: r.width, height: h }, 0); }  function wideCrop(v, up) {    var r = $('g').getBoundingClientRect(), top = W.innerHeight * 0.09, bt = $('bot').getBoundingClientRect().top - 46, a = up ? top : r.bottom - r.height * 0.2, b = up ? r.top + r.height * 0.2 : bt;
+    return rectCrop(v, { left: 0, top: a, width: W.innerWidth, height: Math.max(60, b - a) }, 0);
+  }
+  function sharp(c, w0) {
+    var w = w0 || 160, h = Math.max(8, Math.round(c.height * w / c.width)), t = D.createElement('canvas'); t.width = w; t.height = h; var g = t.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, w, h);
     var d = g.getImageData(0, 0, w, h).data, s = 0, n = 0, y, x, i, v; for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) { i = (y * w + x) * 4; v = 4 * d[i] - d[i - 4] - d[i + 4] - d[i - w * 4] - d[i + w * 4]; s += v * v; n++; }
     t.width = 1; return n ? s / n : 0;
   }
@@ -229,36 +248,52 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
     if (ORIGIN && W.opener) { try { W.opener.postMessage({ type: 'gs-sn', sn: String(sn), k: String(k || ''), id: String(H.id || '') }, ORIGIN); } catch (e) {} }
     closeMe();
   }
-  function hit(L) {
-    if (!L.length) return false;
-    var x0 = L.filter(function (x) { return !x.weak || L[0].bar; })[0]; if (!x0) return false;
-    var v = x0.v; VOTES[v] = (VOTES[v] || 0) + (x0.bar ? 2 : 1); last = v;
-    if (VOTES[v] < 2) { var CV = x0.bar ? null : charVote(x0); if (!CV) return false; x0 = CV[0]; v = x0.v; }
-    L = [x0].concat(L.filter(function (x) { return x !== x0; }));
-    done = true; stop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} $('g').style.borderColor = '#34D399';
+  function fin(L) {
+    done = true; stop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} $('g').style.borderColor = '#34D399'; W.__auto = L[0].v;
     if (ORIGIN && W.opener) { send(L[0].v, L[0].ik || L[0].k); return true; }
     msg(t('pick', 'Choose the S/N')); show(L);
     return true;
   }
-  function loop() {
+  function offer() {    var L = Object.keys(CAND).map(function (k) { return CAND[k]; }).filter(function (o) { return NREAD - o.at <= 12; }).sort(function (a, b) { return b.s - a.s || b.at - a.at; });
+    if (!L.length || (L[0].s < 2 && NREAD < 6)) return;
+    L = L.slice(0, 3).map(function (o) { return o.x; }); var key = L.map(function (x) { return x.v; }).join('|');
+    msg(t('pick', 'Choose the S/N')); if (key === SHOWN) return; SHOWN = key; show(L); try { D.documentElement.style.setProperty('--botH', $('bot').offsetHeight + 'px'); } catch (e) {}
+  }
+  function guessN(x) {    if (x.near) return 1; var R = RU[x.k], TP = R ? tplsOf(R) : null, tk = String(x.tk || ''), v = x.v, best = 9; if (!TP || !tk) return 0;
+    TP.forEach(function (tp) { if (tp.t.length !== v.length || !tp.r.test(v)) return; for (var a = 0; a + v.length <= tk.length; a++) { var n = 0, ok = true; for (var i = 0; i < v.length && ok; i++) { var ch = tk[a + i]; if (ch === v[i]) continue; if ((CF[ch] || []).indexOf(v[i]) < 0) ok = false; else if (tp.t[i].length > 1) n++; } if (ok && n < best) best = n; } });
+    return best === 9 ? 0 : best;
+  }
+  function hit(L, cf, tag, novote) {
+    if (!L.length) return false;
+    var x0 = L.filter(function (x) { return !x.weak || L[0].bar; })[0]; if (!x0) return false;
+    var rest = L.filter(function (x) { return x !== x0; });
+    if (x0.bar) return fin([x0].concat(rest));    if (novote) return false;
+    NREAD++; if (!T1) T1 = Date.now();
+    var o = CAND[x0.v]; if (!o) o = CAND[x0.v] = { x: x0, s: 0, c: 0 }; var gs = guessN(x0); if (!gs || !o.x || o.x === x0) o.x = x0; o.s++; o.c++; o.at = NREAD; if (/^r/.test(tag)) o.rs = (o.rs || 0) + 1; if (!gs) o.cl = (o.cl || 0) + 1; tag += gs ? '?' : '';
+    if (W.__log.length < 80) W.__log.push([x0.v, Math.round(cf), tag]);
+    var top = null; Object.keys(CAND).forEach(function (k) { var q = CAND[k]; if (NREAD - q.at <= 12 && (!top || q.s > top.s)) top = q; });
+    var rv = rival(top.x.v);
+    if (top.s >= 2 && top.cl && (!rv || top.s - rv >= 2)) return fin(top === o ? [x0].concat(rest) : [top.x]);    if (NREAD >= 3 || Date.now() - T1 > 5000) offer();
+    return false;
+  }
+  function REC(w, c, o) { return w.recognize(c, {}, o); }
+  var PLAN = [[0, 1000], [0, 1500], [0, 800], ['g', 1000], [0, 1000], ['wa', 1000], [0, 1500], ['wb', 1000]], RCF = [[36, 2, 2], [52, 3, 3], [44, 3, 3], [52, 4, 4.5], [36, 3, 3], [44, 2, 2]];  function loop() {
     if (done || !stream) return; var v = $('v'); if (!v.videoWidth) { timer = setTimeout(loop, 200); return; }
-    var p = Promise.resolve([]);
-    if (BD) { var f = grab(v, null, 1280); p = BD.detect(f).then(function (L) { f.width = 1; return (L || []).map(function (x) { return String(x.rawValue || ''); }).filter(Boolean); }, function () { f.width = 1; return []; }); }
-    else if (ZX && (NFR % 2 === 0)) { var f2 = grab(v, null, 1600); p = zxRead(f2).then(function (L) { f2.width = 1; return L; }, function () { f2.width = 1; return []; }); }
-    p.then(function (codes) {
-      if (done) return;
-      if (codes.length) { var L0 = findSn({ codes: codes, text: '' }, null); if (L0.length) { L0[0].bar = 1; if (hit(L0)) return; } }
-      var RO = ROI && ROI.n < 6 ? ROI : null; if (!RO) ROI = null;
-      var cr = RO ? RO.cr : guideCrop(v), c, sh;
-      if (RO) { RO.n++; c = grabSc(v, cr, Math.max(1, Math.min(3, 44 / Math.max(1, RO.lh * v.videoHeight)))); }
-      else { c = grab(v, cr, 1800); sh = sharp(c); NFR++; SHMAX = Math.max(SHMAX * 0.97, sh); if (NFR > 3 && sh < SHMAX * 0.45) { c.width = 1; timer = setTimeout(loop, 80); return; } }
+    FR++; var p = Promise.resolve([]), TM = W.__tm = W.__tm || { bar: 0, pre: 0, ocr: 0, n: 0 }, ta = performance.now(), tb, tc;    if (ROI || FR === 1) p = Promise.resolve([]);    else if (BD) { var f = grab(v, null, 1280); p = BD.detect(f).then(function (L) { f.width = 1; return (L || []).map(function (x) { return String(x.rawValue || ''); }).filter(Boolean); }, function () { f.width = 1; return []; }).then(function (L) { if (L.length || !ZX || FR % 4 !== 3) return L; var f3 = grab(v, null, 1100); return zxRead(f3, true).then(function (Z) { f3.width = 1; return Z; }, function () { f3.width = 1; return []; }); }); }    else if (ZX && FR % 3 === 2) { var f2 = grab(v, null, 1280); p = zxRead(f2).then(function (L) { f2.width = 1; return L; }, function () { f2.width = 1; return []; }); }    p.then(function (codes) {
+      tb = performance.now(); TM.bar += tb - ta; if (done) return;
+      if (codes.length) { var L0 = findSn({ codes: codes, text: '' }, null); if (L0.length) { L0[0].bar = 1; if (hit(L0, 100, 'b')) return; } }
+      var RO = ROI && ROI.n < RCF.length ? ROI : null; if (!RO) ROI = null;
+      var rd = Math.floor(NOC / PLAN.length), pl = PLAN[NOC % PLAN.length], at = pl[0], big = pl[1], strip = typeof at === 'number';      var cr = RO ? RO.cr : strip ? stripCrop(v, at) : at === 'g' ? guideCrop(v, 0.25) : wideCrop(v, at === 'wa'), c, sh, us, tag;
+      if (RO) { var cf0 = RCF[RO.n]; us = true; tag = 'r' + cf0[0]; c = grabSc(v, cr, Math.max(0.25, Math.min(3, cf0[0] / Math.max(1, RO.lh * v.videoHeight)))); sh = sharp(c, 400); RO.sm = Math.max(RO.sm || 0, sh); if (sh < RO.sm * 0.6 && (RO.sk || 0) < 2) { RO.sk = (RO.sk || 0) + 1; c.width = 1; TM.sk = (TM.sk || 0) + 1; timer = setTimeout(loop, 70); return; } RO.sk = 0; RO.n++; }      else { us = true; tag = (strip ? 's' + NOC % PLAN.length : at) + '/' + big; c = grab(v, cr, big); sh = sharp(c, 800); var sk = at + '/' + big; SHM[sk] = Math.max((SHM[sk] || 0) * 0.97, sh); if (sh < SHM[sk] * 0.6 && SKIP < 2) { SKIP++; c.width = 1; TM.sk = (TM.sk || 0) + 1; timer = setTimeout(loop, 70); return; } SKIP = 0; }
       var br = prep(c); if (br < 45) { c.width = 1; msg(t('dark', 'Too dark'), true); timer = setTimeout(loop, 400); return; }
+      if (us) { if (RO) usm(c, cf0[1], cf0[2]); else usm(c, 3, 2.5); tag += 'u'; }
+      tc = performance.now(); TM.pre += tc - tb; TM.n++;
       if (!worker) msg(t('load', 'Preparing text reader…'));
       var cw = c.width, ch = c.height;
-      return ocr().then(function (w) { return w.recognize(c, {}, { text: true, blocks: !RO }); }).then(function (r) { c.width = 1; if (done) return; tries++; var txt = String(r && r.data && r.data.text || ''); W.__lastTxt = txt; var L = findSn({ codes: [], text: txt.split(/\n+/).map(function (l) { return BAD.test(l.toUpperCase()) ? l : 'SN ' + l; }).join('\n') }, null);
-        if (!itemTxt()) { var KS = {}; findSn({ codes: [], text: txt }, null).forEach(function (x) { if (x.kws === 2) KS[x.v] = 1; }); L = L.filter(function (x) { return !RU[x.k] || RU[x.k].p < 2 || KS[x.v]; }); }
-        if (RO) { if (!L.length) { RO.miss = (RO.miss || 0) + 1; if (RO.miss >= 2) ROI = null; } } else { var nr = roiOf(r, cr, cw, ch, L.filter(function (x) { return !x.weak; })); if (nr) ROI = nr; }
-        if (hit(L)) return; msg(tries > 6 && !L.length ? t('none', 'No S/N found yet') : t('read', 'Reading…'), tries > 6 && !L.length); timer = setTimeout(loop, 60); }, function () { c.width = 1; msg(t('noocr', 'Text reader could not be loaded'), true); });
+      return ocr().then(function (w) { return REC(w, c, { text: true, blocks: true, hocr: false, tsv: false }); }).then(function (r) { c.width = 1; TM.ocr += performance.now() - tc; if (done) return; tries++; W.__nrec = tries; var txt = String(r && r.data && r.data.text || ''); W.__lastTxt = txt; W.__hist = W.__hist || []; if (W.__hist.length < 40) W.__hist.push(tag + ' ' + cw + 'x' + ch + ' ' + Math.round(performance.now() - tc) + 'ms ' + txt.replace(/\s+/g, ' ').slice(0, 70)); var L = findSn({ codes: [], text: txt.split(/\n+/).map(function (l) { return BAD.test(l.toUpperCase()) ? l : 'SN ' + l; }).join('\n') }, null);
+        var KS = {}; findSn({ codes: [], text: txt }, null).forEach(function (x) { if (x.kws === 2) KS[x.v] = 1; });
+        if (!itemTxt()) L = L.filter(function (x) { return !RU[x.k] || RU[x.k].p < 2 || KS[x.v] || (RO && RO.ks && RO.ks[x.k]); });        L = L.filter(function (x) { return KS[x.v]; }).concat(L.filter(function (x) { return !KS[x.v]; }));        var X = L.filter(function (x) { return !x.weak; })[0], ln = X ? lineOf(r, X) : null, edge = false;
+        if (RO) { if (!L.length) { RO.miss = (RO.miss || 0) + 1; if (RO.miss >= 2) ROI = null; } else if (ln) { var R2 = mkRoi(ln.b, cr, cw, ch); R2.n = RO.n; R2.ks = RO.ks; R2.sm = RO.sm; R2.miss = 0; ROI = R2; } }        else { if (ln) { ROI = mkRoi(ln.b, cr, cw, ch); ROI.ks = {}; if (KS[X.v]) ROI.ks[X.k] = 1; edge = strip && (ln.b.y0 < 4 || ln.b.y1 > ch - 4); } if (!L.length) NOC++; }        if (hit(L, ln ? ln.cf : 0, tag, edge)) return; if (!SHOWN) msg(tries > 8 && !L.length ? t('none', 'No S/N found yet') : t('read', 'Reading…'), tries > 8 && !L.length); timer = setTimeout(loop, RO ? 20 : 50); }, function () { c.width = 1; msg(t('noocr', 'Text reader could not be loaded'), true); });
     }).catch(function () { timer = setTimeout(loop, 500); });
   }
   function start() {
@@ -274,7 +309,7 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
   }
   if (!ORIGIN) { msg(t('noapp', 'Open this page from the Global Service app'), true); $('g').style.display = 'none'; $('aim').style.display = 'none'; }
   else { ocr().catch(function () {}); start(); }
-  W.GSScanPage = { zoom: setZoom, crop: function () { return $('v').videoWidth ? guideCrop($('v')) : null; }, state: function () { return { origin: ORIGIN, stream: !!stream, done: done, rules: RU ? Object.keys(RU).length : 0, it: H.it || '', z: ZOOM.z, hw: ZOOM.hw, zmax: ZOOM.max }; }, find: function (txt) { return findSn({ codes: [], text: txt }, null); } };
+  W.GSScanPage = { zoom: setZoom, crop: function () { return $('v').videoWidth ? guideCrop($('v')) : null; }, state: function () { return { origin: ORIGIN, stream: !!stream, done: done, ver: VER, rules: RU ? Object.keys(RU).length : 0, it: H.it || '', z: ZOOM.z, hw: ZOOM.hw, zmax: ZOOM.max }; }, find: function (txt) { return findSn({ codes: [], text: txt }, null); } };
 })();
 </script>
 </body>
