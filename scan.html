@@ -190,14 +190,14 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
   }
   var BD = null; try { if (typeof W.BarcodeDetector === 'function') BD = new W.BarcodeDetector(); } catch (e) { BD = null; }
   var ZX = W.ZXingWASM || null; try { if (ZX && ZX.setZXingModuleOverrides) ZX.setZXingModuleOverrides({ locateFile: function (pth, pre) { return /\.wasm$/.test(pth) ? 'https://cdn.jsdelivr.net/npm/zxing-wasm@1.3.4/dist/reader/' + pth : pre + pth; } }); } catch (e) {}
-  function zxRead(c, two) {    if (!ZX || !ZX.readBarcodesFromImageData) return Promise.resolve([]);
-    try { var id = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return ZX.readBarcodesFromImageData(id, { tryHarder: true, maxNumberOfSymbols: 4, formats: two ? ['DataMatrix', 'QRCode'] : ['DataMatrix', 'QRCode', 'Code128', 'Code39', 'EAN-13', 'ITF', 'PDF417', 'Aztec'] }).then(function (L) { return (L || []).filter(function (x) { return x && x.isValid !== false && x.text; }).map(function (x) { return String(x.text); }); }).then(function (L) { W.__zx = (W.__zx || 0) + L.length; if (L.length) W.__zxText = L.join(' | '); return L; }, function () { return []; }); } catch (e) { return Promise.resolve([]); }
+  function zxRead(c) {    if (!ZX || !ZX.readBarcodesFromImageData) return Promise.resolve([]);
+    try { var id = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return ZX.readBarcodesFromImageData(id, { tryHarder: true, maxNumberOfSymbols: 4, formats: ['DataMatrix', 'QRCode', 'Code128', 'Code39', 'EAN-13', 'ITF', 'PDF417', 'Aztec'] }).then(function (L) { return (L || []).filter(function (x) { return x && x.isValid !== false && x.text; }).map(function (x) { return String(x.text); }); }).then(function (L) { W.__zx = (W.__zx || 0) + L.length; if (L.length) W.__zxText = L.join(' | '); return L; }, function () { return []; }); } catch (e) { return Promise.resolve([]); }
   }
   var READS = [];  function charVote(x0) {
     READS.push(x0); if (READS.length > 10) READS.shift();
     var G = READS.filter(function (r) { return r.v.length === x0.v.length && r.k === x0.k; }); if (G.length < 3) return null;
     var out = '', ok = true; for (var i = 0; i < x0.v.length; i++) { var cnt = {}, best = '', bn = 0; G.forEach(function (r) { var ch = r.v[i]; cnt[ch] = (cnt[ch] || 0) + 1; if (cnt[ch] > bn) { bn = cnt[ch]; best = ch; } }); if (bn / G.length < 0.6) ok = false; out += best; }
-    if (!ok || !G.some(function (r) { return r.v === out; })) return null; var L = findSn({ codes: [], text: 'SN ' + out }, null); return L.length && L[0].v === out ? L : null;
+    if (!ok) return null; var L = findSn({ codes: [], text: 'SN ' + out }, null); return L.length && L[0].v === out ? L : null;
   }
   function grab(v, crop, maxW) { var sw = v.videoWidth, sh = v.videoHeight, x = 0, y = 0, w = sw, h = sh; if (crop) { x = Math.round(sw * crop[0]); y = Math.round(sh * crop[1]); w = Math.round(sw * crop[2]); h = Math.round(sh * crop[3]); } var sc = Math.min(2.5, Math.max(1, 900 / w), (maxW || 1600) / w), c = D.createElement('canvas'); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc)); var g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v, x, y, w, h, 0, 0, c.width, c.height); return c; }
   var ZOOM = { z: 1, hw: false, min: 1, max: 4, track: null };  function setZoom(z) {
@@ -240,34 +240,26 @@ html,body{touch-action:none;margin:0;height:100%;background:var(--bg);color:var(
     msg(t('pick', 'Choose the S/N')); show(L);
     return true;
   }
-  var BARB = false, NB = 0;
-  function bdRead(src) { try { return BD.detect(src).then(function (L) { return (L || []).map(function (x) { return String(x.rawValue || ''); }).filter(Boolean); }); } catch (e) { return Promise.reject(e); } }
-  function barRead(v) {
-    if (BD) return bdRead(v).catch(function () { var f = grab(v, null, 1280); return bdRead(f).then(function (R) { f.width = 1; return R; }, function () { f.width = 1; return []; }); }).then(function (R) { if (R.length || !ZX || (NB++ % 2)) return R; var f2 = grab(v, null, 1280); return zxRead(f2, 1).then(function (Z) { f2.width = 1; return Z; }, function () { f2.width = 1; return []; }); });
-    if (ZX && (NB++ % 2 === 0)) { var f3 = grab(v, null, 1600); return zxRead(f3).then(function (L) { f3.width = 1; return L; }, function () { f3.width = 1; return []; }); }
-    return Promise.resolve([]);
-  }
-  function barGo(v) {
-    if (BARB) return; BARB = true;
-    barRead(v).then(function (codes) { BARB = false; if (done || !codes.length) return; var L0 = findSn({ codes: codes, text: '' }, null); if (L0.length) { L0[0].bar = 1; hit(L0); } }, function () { BARB = false; });
-  }
-  var OCRBAD = false;
   function loop() {
     if (done || !stream) return; var v = $('v'); if (!v.videoWidth) { timer = setTimeout(loop, 200); return; }
-    try {
-      barGo(v);
-      if (!worker) { if (OCRBAD) msg(t('noocr', 'Text reader could not be loaded'), true); else { msg(t('load', 'Preparing text reader…')); ocr().catch(function () { OCRBAD = true; }); } timer = setTimeout(loop, 250); return; }
+    var p = Promise.resolve([]);
+    if (BD) { var f = grab(v, null, 1280); p = BD.detect(f).then(function (L) { f.width = 1; return (L || []).map(function (x) { return String(x.rawValue || ''); }).filter(Boolean); }, function () { f.width = 1; return []; }); }
+    else if (ZX && (NFR % 2 === 0)) { var f2 = grab(v, null, 1600); p = zxRead(f2).then(function (L) { f2.width = 1; return L; }, function () { f2.width = 1; return []; }); }
+    p.then(function (codes) {
+      if (done) return;
+      if (codes.length) { var L0 = findSn({ codes: codes, text: '' }, null); if (L0.length) { L0[0].bar = 1; if (hit(L0)) return; } }
       var RO = ROI && ROI.n < 6 ? ROI : null; if (!RO) ROI = null;
       var cr = RO ? RO.cr : guideCrop(v), c, sh;
       if (RO) { RO.n++; c = grabSc(v, cr, Math.max(1, Math.min(3, 44 / Math.max(1, RO.lh * v.videoHeight)))); }
       else { c = grab(v, cr, 1800); sh = sharp(c); NFR++; SHMAX = Math.max(SHMAX * 0.97, sh); if (NFR > 3 && sh < SHMAX * 0.45) { c.width = 1; timer = setTimeout(loop, 80); return; } }
       var br = prep(c); if (br < 45) { c.width = 1; msg(t('dark', 'Too dark'), true); timer = setTimeout(loop, 400); return; }
+      if (!worker) msg(t('load', 'Preparing text reader…'));
       var cw = c.width, ch = c.height;
-      worker.recognize(c, {}, { text: true, blocks: !RO }).then(function (r) { c.width = 1; if (done) return; tries++; var txt = String(r && r.data && r.data.text || ''); W.__lastTxt = txt; var L = findSn({ codes: [], text: txt.split(/\n+/).map(function (l) { return BAD.test(l.toUpperCase()) ? l : 'SN ' + l; }).join('\n') }, null);
+      return ocr().then(function (w) { return w.recognize(c, {}, { text: true, blocks: !RO }); }).then(function (r) { c.width = 1; if (done) return; tries++; var txt = String(r && r.data && r.data.text || ''); W.__lastTxt = txt; var L = findSn({ codes: [], text: txt.split(/\n+/).map(function (l) { return BAD.test(l.toUpperCase()) ? l : 'SN ' + l; }).join('\n') }, null);
         if (!itemTxt()) { var KS = {}; findSn({ codes: [], text: txt }, null).forEach(function (x) { if (x.kws === 2) KS[x.v] = 1; }); L = L.filter(function (x) { return !RU[x.k] || RU[x.k].p < 2 || KS[x.v]; }); }
         if (RO) { if (!L.length) { RO.miss = (RO.miss || 0) + 1; if (RO.miss >= 2) ROI = null; } } else { var nr = roiOf(r, cr, cw, ch, L.filter(function (x) { return !x.weak; })); if (nr) ROI = nr; }
-        if (hit(L)) return; msg(tries > 6 && !L.length ? t('none', 'No S/N found yet') : t('read', 'Reading…'), tries > 6 && !L.length); timer = setTimeout(loop, 60); }, function () { c.width = 1; if (!done) timer = setTimeout(loop, 500); });
-    } catch (e) { timer = setTimeout(loop, 500); }
+        if (hit(L)) return; msg(tries > 6 && !L.length ? t('none', 'No S/N found yet') : t('read', 'Reading…'), tries > 6 && !L.length); timer = setTimeout(loop, 60); }, function () { c.width = 1; msg(t('noocr', 'Text reader could not be loaded'), true); });
+    }).catch(function () { timer = setTimeout(loop, 500); });
   }
   function start() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg(t('nocam', 'Camera not available'), true); return; }
